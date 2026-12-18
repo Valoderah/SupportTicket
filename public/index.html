@@ -1,0 +1,72 @@
+<!-- Express serves this page at /. The form asks the local server to send a bot. -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Support call to ticket</title>
+  <style>
+    body { margin: 12vh auto; padding: 0 1.25rem; max-width: 38rem; font: 1rem/1.5 system-ui; color: #18302c; }
+    h1 { line-height: 1.15; margin-bottom: .5rem; }
+    form { margin-top: 2rem; }
+    label { display: block; font-weight: 600; }
+    input, button { font: inherit; padding: .7rem 1rem; border: 1px solid #81958f; border-radius: .5rem; }
+    input { width: 100%; box-sizing: border-box; margin: .5rem 0 1rem; }
+    button { background: #006654; border-color: transparent; color: white; cursor: pointer; }
+    button:disabled { opacity: .65; cursor: wait; }
+    #result { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Support call to ticket</h1>
+    <p>Invite a bot to a Zoom, Google Meet or Teams call. For this join check, recording is off.</p>
+    <form method="post">
+      <label for="meeting">Meeting link</label>
+      <input id="meeting" type="url" required placeholder="https://meet.google.com/abc-defg-hij">
+      <button>Send bot</button>
+    </form>
+    <p id="result" role="status"></p>
+  </main>
+  <script>
+    const form = document.querySelector("form");
+    const meeting = document.querySelector("#meeting");
+    const button = document.querySelector("button");
+    const result = document.querySelector("#result");
+
+    /**
+     * Request a bot when the user submits a valid link.
+     * @param {SubmitEvent} event Form submission from the button or Enter key.
+     * @returns {Promise<void>} Resolves after displaying the result.
+     * @throws No expected errors. A failed request displays recovery guidance.
+     */
+    async function sendBot(event) {
+      // Keep the link out of browser history and prevent a second click in flight.
+      event.preventDefault();
+      button.disabled = true;
+      result.textContent = "Requesting a bot…";
+
+      // Only the local server has the API key. Send it the meeting link as JSON.
+      try {
+        const response = await fetch("/api/bots", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ meetingUrl: meeting.value }),
+        });
+
+        // Creation can succeed while the bot is still waiting for admission.
+        const data = await response.json();
+        result.textContent = response.ok
+          ? `Bot created (${data.botId}). Check the participant list and admit the bot if prompted.`
+          : data.error;
+      } catch {
+        result.textContent = "No confirmation received. Check the Recall dashboard before retrying.";
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    form.addEventListener("submit", sendBot);
+  </script>
+</body>
+</html>

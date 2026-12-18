@@ -1,0 +1,7 @@
+# Keep local credentials and generated files out of the sample repository.
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+.DS_Store
