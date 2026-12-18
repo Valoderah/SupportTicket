@@ -27,14 +27,28 @@ if (!/^[a-z]+-[a-z]+-\d+$/.test(region)) {
   throw new Error("RECALL_REGION must be a region such as us-west-2, not a URL.");
 }
 
-// Reject invalid ports before Express tries to open a socket.
+// Separate sockets let the tunnel expose only the signed webhook route.
 const port = Number(process.env.PORT ?? 3000);
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  throw new Error("PORT must be an integer between 1 and 65535.");
+const webhookPort = Number(process.env.WEBHOOK_PORT ?? 3001);
+for (const [name, value] of Object.entries({ PORT: port, WEBHOOK_PORT: webhookPort })) {
+  if (!Number.isInteger(value) || value < 1 || value > 65535) {
+    throw new Error(`${name} must be an integer between 1 and 65535.`);
+  }
+}
+if (port === webhookPort) throw new Error("PORT and WEBHOOK_PORT must be different.");
+
+// Fail before listening if the dashboard secret is missing or cannot be decoded.
+// https://docs.recall.ai/docs/authenticating-requests-from-recallai
+const webhookSecret = required("RECALL_WEBHOOK_SECRET");
+if (!/^whsec_[A-Za-z0-9+/]{2,}={0,2}$/.test(webhookSecret)) {
+  throw new Error("RECALL_WEBHOOK_SECRET must be a whsec_ signing secret from Recall.");
 }
 
+// Send API requests to the region that issued the key. https://docs.recall.ai/docs/regions
 export const config = {
   port,
-  recallBaseUrl: `https://${region}.recall.ai/api/v1`, // https://docs.recall.ai/docs/regions
+  webhookPort,
+  webhookSecret,
+  recallBaseUrl: `https://${region}.recall.ai/api/v1`,
   recallApiKey: required("RECALL_API_KEY"), // https://docs.recall.ai/reference/authentication
 };

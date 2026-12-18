@@ -20,3 +20,14 @@ join check, look for the bot in the participant list. No transcript will arrive.
   warns that the default can delay transcripts by 3–10 minutes. For live English
   text, choose `prioritize_low_latency` with language code `en` and configure
   a [real-time endpoint](https://docs.recall.ai/docs/bot-real-time-transcription).
+
+## Verifying status deliveries
+
+The [verification example](https://docs.recall.ai/docs/authenticating-requests-from-recallai)
+signs the timestamp but does not check its age. This sample accepts up to five
+minutes of clock skew in either direction and ignores repeated delivery IDs
+until the server restarts. The five-minute window is a choice for this demo.
+
+The [status event table](https://docs.recall.ai/docs/bot-status-change-events)
+uses shorthand such as `data.sub_code`. The JSON schema on the same page places
+the value at `data.data.sub_code` and the bot ID at `data.bot.id`.

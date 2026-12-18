@@ -1,4 +1,4 @@
-<!-- Express serves this page at /. The form asks the local server to send a bot. -->
+<!-- Express serves this page at /. The form creates a bot and opens its live status stream. -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -14,25 +14,110 @@
     input { width: 100%; box-sizing: border-box; margin: .5rem 0 1rem; }
     button { background: #006654; border-color: transparent; color: white; cursor: pointer; }
     button:disabled { opacity: .65; cursor: wait; }
-    #result { overflow-wrap: anywhere; }
+    #result, li { overflow-wrap: anywhere; }
+    section { margin-top: 2rem; padding: 1rem 1.25rem; border: 1px solid #c6dbd5; border-radius: .75rem; }
+    h2 { font-size: 1.15rem; margin: 0; }
+    ol { list-style: none; padding: 0; margin: 0; }
+    li { display: flex; gap: 1rem; border-top: 1px solid #dfebe7; padding: .6rem 0; }
+    time { flex: none; font-variant-numeric: tabular-nums; color: #536961; }
   </style>
 </head>
 <body>
   <main>
     <h1>Support call to ticket</h1>
-    <p>Invite a bot to a Zoom, Google Meet or Teams call. For this join check, recording is off.</p>
+    <p>Invite a bot to a Zoom, Google Meet or Teams call and follow its progress. Recording is off.</p>
     <form method="post">
       <label for="meeting">Meeting link</label>
       <input id="meeting" type="url" required placeholder="https://meet.google.com/abc-defg-hij">
       <button>Send bot</button>
     </form>
     <p id="result" role="status"></p>
+    <section id="panel" hidden aria-labelledby="heading">
+      <h2 id="heading">Bot status</h2>
+      <p role="status" id="connection"></p>
+      <ol id="timeline" aria-live="polite"></ol>
+    </section>
   </main>
   <script>
     const form = document.querySelector("form");
     const meeting = document.querySelector("#meeting");
     const button = document.querySelector("button");
     const result = document.querySelector("#result");
+    const panel = document.querySelector("#panel");
+    const timeline = document.querySelector("#timeline");
+    const connection = document.querySelector("#connection");
+    let stream;
+
+    // Preserve any new codes verbatim. https://docs.recall.ai/docs/bot-status-change-events
+    const labels = new Map([
+      ["joining_call", "Joining call"],
+      ["in_waiting_room", "Waiting for admission"],
+      ["in_call_not_recording", "In call · recording off"],
+      ["recording_permission_allowed", "Recording allowed"],
+      ["recording_permission_denied", "Recording denied"],
+      ["in_call_recording", "In call · recording"],
+      ["call_ended", "Call ended"],
+      ["done", "Finished"],
+      ["fatal", "Bot failed"],
+    ]);
+
+    /**
+     * Open a timeline after the server confirms creation of a new bot.
+     * @param {string} botId ID returned by the local API.
+     * @returns {void}
+     * @throws No expected errors. EventSource reports failures asynchronously.
+     */
+    function watchBot(botId) {
+      // Show only one session and release the old subscription on the server.
+      stream?.close();
+      timeline.replaceChildren();
+      panel.hidden = false;
+      connection.textContent = "Connecting…";
+      stream = new EventSource(`/api/bots/${encodeURIComponent(botId)}/events`);
+      stream.onopen = connected;
+      stream.onmessage = showStatus;
+      stream.onerror = disconnected;
+    }
+
+    /**
+     * Describe the stream on first connection and after automatic reconnects.
+     * @returns {void}
+     * @throws No expected errors.
+     */
+    function connected() {
+      connection.textContent = timeline.childElementCount ? "Live" : "Waiting for the first status…";
+    }
+
+    /**
+     * Explain a connection failure when EventSource loses the local server.
+     * @returns {void}
+     * @throws No expected errors.
+     */
+    function disconnected() {
+      connection.textContent = stream.readyState === EventSource.CLOSED
+        ? "Session unavailable. A server restart clears the history."
+        : "Reconnecting…";
+    }
+
+    /**
+     * Add a row when the server replays a status or receives a new one.
+     * @param {MessageEvent} event Server-provided JSON with a code and timestamp.
+     * @returns {void}
+     * @throws SyntaxError if the local server sends malformed JSON.
+     */
+    function showStatus(event) {
+      // Format the event time locally and keep the original timestamp for inspection.
+      const status = JSON.parse(event.data);
+      const time = document.createElement("time");
+      time.dateTime = status.time;
+      time.textContent = new Date(status.time).toLocaleTimeString();
+
+      // Append text nodes so unfamiliar status names can never become HTML.
+      const row = document.createElement("li");
+      row.append(time, labels.get(status.code) ?? status.code);
+      timeline.append(row);
+      connection.textContent = "Live";
+    }
 
     /**
      * Request a bot when the user submits a valid link.
@@ -56,9 +141,12 @@
 
         // Creation can succeed while the bot is still waiting for admission.
         const data = await response.json();
-        result.textContent = response.ok
-          ? `Bot created (${data.botId}). Check the participant list and admit the bot if prompted.`
-          : data.error;
+        if (!response.ok) {
+          result.textContent = data.error;
+          return;
+        }
+        result.textContent = "Bot created. Admit it if prompted.";
+        watchBot(data.botId);
       } catch {
         result.textContent = "No confirmation received. Check the Recall dashboard before retrying.";
       } finally {

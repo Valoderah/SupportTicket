@@ -1,12 +1,12 @@
-// npm run build compiles the Express server and its imports for Node.
+// Compile the app and node:test files together so their relative imports still work.
 {
   "compilerOptions": {
     "target": "ES2022",
     "module": "NodeNext",
     "strict": true,
     "noEmitOnError": true,
-    "rootDir": "src",
+    "rootDir": ".",
     "outDir": "dist"
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts"]
 }

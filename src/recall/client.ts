@@ -16,25 +16,25 @@ export class RecallError extends Error {}
 export async function createBot(meetingUrl: string): Promise<string> {
   // Omit join_at for an immediate join. Never repeat a timed-out POST because
   // the first request may already have created a bot. https://docs.recall.ai/reference/bot_create
-  const response = await fetch(`${config.recallBaseUrl}/bot/`, { // https://docs.recall.ai/reference/bot_create
-    method: "POST", // https://docs.recall.ai/reference/bot_create
+  const response = await fetch(`${config.recallBaseUrl}/bot/`, {
+    method: "POST",
     signal: AbortSignal.timeout(15_000),
     headers: {
       Authorization: config.recallApiKey, // https://docs.recall.ai/reference/authentication
-      "Content-Type": "application/json", // https://docs.recall.ai/reference/bot_create
+      "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      meeting_url: meetingUrl, // https://docs.recall.ai/reference/bot_create
-      bot_name: "Support Ticket Bot", // https://docs.recall.ai/reference/bot_create
+      meeting_url: meetingUrl,
+      bot_name: "Support Ticket Bot",
       // A join check needs no audio or video. https://docs.recall.ai/docs/recording-control
-      recording_config: null, // https://docs.recall.ai/docs/recording-control
+      recording_config: null,
     }),
   });
 
   // An upstream error body could echo a private meeting link. Expose only the
   // HTTP status and an actionable hint. https://docs.recall.ai/reference/authentication
   if (!response.ok) {
-    const hint = response.status === 401 // https://docs.recall.ai/reference/authentication
+    const hint = response.status === 401
       ? "Check the API key and workspace region."
       : "Check the meeting link and the Recall dashboard.";
     throw new RecallError(`Recall returned HTTP ${response.status}. ${hint}`);
@@ -42,8 +42,8 @@ export async function createBot(meetingUrl: string): Promise<string> {
 
   // Return only the ID from the created bot. https://docs.recall.ai/reference/bot_create
   const bot = await response.json();
-  if (typeof bot?.id !== "string" || !bot.id) { // https://docs.recall.ai/reference/bot_create
+  if (typeof bot?.id !== "string" || !bot.id) {
     throw new RecallError("Recall returned no bot ID. Check the dashboard before retrying.");
   }
-  return bot.id; // https://docs.recall.ai/reference/bot_create
+  return bot.id;
 }
