@@ -5,6 +5,7 @@
 import { once } from "node:events";
 import express, { type Request, type Response } from "express";
 import { config } from "./config.js";
+import { queueTicket } from "./outputs/run.js";
 import { createBot, RecallError } from "./recall/client.js";
 import { sessions, startSession, type SessionEvent } from "./store.js";
 import { verifyDelivery } from "./webhooks/delivery.js";
@@ -60,7 +61,7 @@ async function sendBot(req: Request, res: Response): Promise<void> {
 }
 
 /**
- * Replay a bot's history and stream new statuses and speech when EventSource connects.
+ * Replay a bot's history and stream statuses, speech and tickets when EventSource connects.
  * @param req Includes the bot ID and, on reconnect, the last event ID seen.
  * @param res Long-lived response for one browser tab.
  * @returns Nothing. The connection stays open until the browser disconnects.
@@ -86,7 +87,7 @@ function streamEvents(req: Request<{ id: string }>, res: Response): void {
 
   /**
    * Write one named event during replay or on arrival from either webhook.
-   * @param event Status or transcript line. Meeting links stay in memory.
+   * @param event A status, transcript line or ticket update. Meeting links stay in memory.
    * @returns Nothing.
    * @throws No expected errors while the response is open.
    */
@@ -109,9 +110,26 @@ function streamEvents(req: Request<{ id: string }>, res: Response): void {
   res.once("close", disconnect);
 }
 
+/**
+ * Queue another ticket when the user clicks Regenerate on a completed call.
+ * @param req Local request containing the bot ID.
+ * @param res Returns 202 for accepted jobs, 404 for missing sessions or 409 if unavailable.
+ * @returns Nothing. The existing event stream carries the result.
+ * @throws No expected errors.
+ */
+function regenerateTicket(req: Request<{ id: string }>, res: Response): void {
+  const { id } = req.params;
+  if (!sessions.has(id)) {
+    res.sendStatus(404);
+    return;
+  }
+  res.sendStatus(queueTicket(id, true) ? 202 : 409);
+}
+
 // Both listeners bind to loopback. Forward only the webhook port to Recall.
 app.post("/api/bots", sendBot);
 app.get("/api/bots/:id/events", streamEvents);
+app.post("/api/bots/:id/ticket", regenerateTicket);
 const server = app.listen(config.port, "127.0.0.1");
 const receiver = webhooks.listen(config.webhookPort, "127.0.0.1");
 await Promise.all([once(server, "listening"), once(receiver, "listening")]);

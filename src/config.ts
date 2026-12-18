@@ -58,6 +58,8 @@ export const config = {
   webhookPort,
   webhookSecret,
   publicWebhookUrl,
+  openaiApiKey: required("OPENAI_API_KEY"),
+  openaiModel: process.env.OPENAI_MODEL?.trim() || "gpt-5.4-mini",
   recallBaseUrl: `https://${region}.recall.ai/api/v1`,
   recallApiKey: required("RECALL_API_KEY"), // https://docs.recall.ai/reference/authentication
 };

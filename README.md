@@ -1,18 +1,21 @@
 # Support call to ticket
 
-This sample shows how to invite a Recall.ai bot to a support call and display
-its progress and live English transcript in a browser. Each completed utterance
-appears with the speaker's name and the elapsed time since recording started.
-**Recording is on.** Use a test call where everyone agrees to recording and
-transcription.
+Invite a Recall.ai bot to a support call, follow the live English transcript
+and copy a draft engineering ticket when the call ends. **Recording is on.**
+Use a test call where everyone agrees to recording, transcription and sending
+the final transcript to OpenAI.
 
-## Run the live transcript
+## Run the sample
 
-Use Node.js 20.12 or newer and a Recall workspace. The dashboard links below
+Use Node.js 20.12 or newer, a Recall workspace and an OpenAI API project.
+The dashboard links below
 are for US West. If you use another region, use its dashboard and credentials.
 
 1. Run `npm ci` from the repository root. If you don't have a local `.env`,
-   copy [the example](.env.example) to `.env`.
+   copy [the example](.env.example) to `.env`. Set `OPENAI_API_KEY` to your
+   [OpenAI project key](https://platform.openai.com/api-keys).
+   `OPENAI_MODEL` defaults to `gpt-5.4-mini`. If you change it, choose a model
+   that supports [structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs).
 2. In [API Keys & Secrets](https://us-west-2.recall.ai/dashboard/developers/api-keys),
    get an API key and choose **Create Workspace Secret** if you need a signing
    secret. Set `RECALL_API_KEY` and `RECALL_WEBHOOK_SECRET` respectively.
@@ -32,8 +35,14 @@ are for US West. If you use another region, use its dashboard and credentials.
 5. Open [the local form](http://127.0.0.1:3000/), paste a Zoom, Google Meet
    or Teams link, confirm permission and click **Send bot**. Admit the bot and
    allow recording if prompted. Once **In call · recording** appears, say a
-   sentence and pause to let Recall finalize it. End the call after the text
-   appears. The dashboard should show HTTP 200 for the status deliveries.
+   few sentences about a fictional issue. Describe what you did, what you
+   expected, what happened and who it affected. Pause between sentences.
+   End the call after the text appears. The dashboard should show HTTP 200
+   for the status deliveries.
+6. After **Finished**, review the draft below the transcript and click
+   **Copy as Markdown**. Use **Regenerate** if a request failed or a line
+   arrived late. Each generation with speech makes a new OpenAI request.
+   A silent call displays “No speech captured.” and skips the model.
 
 ## Why two ports?
 
@@ -49,13 +58,26 @@ If a quick tunnel changes address, update the dashboard endpoint and
 transcript destination when it is created.
 
 See [the walkthrough](WALKTHROUGH.md) to trace a status from Recall to the page.
-Run `npm test` to check signature handling and transcript parsing offline.
+Run `npm test` to check signatures, transcript parsing and ticket output offline.
+
+## Extend this
+
+To swap the ticket for a CRM note or an interview scorecard, edit
+[src/outputs/ticket.ts](src/outputs/ticket.ts). Define the new result type
+and JSON fields, then update the instructions, validator and Markdown renderer.
+Keep the exported factory and its [OutputGenerator](src/outputs/types.ts)
+contract. It receives final lines in speaking order and returns a typed
+`result` and `markdown`. The workflow handles the webhook acknowledgement,
+ordering, retries on request and delivery to the existing Markdown preview.
+The demo's button labels and route names still refer to a ticket.
 
 ## Known limits
 
 The sample requests [zero media retention](https://docs.recall.ai/docs/zero-data-retention)
 from Recall. The app keeps final lines in memory and displays them in the
-browser. Tunnel inspectors may also capture webhook bodies, so use synthetic
+browser. Ticket generation sends the final lines, including speaker names, to
+OpenAI with response storage disabled. Recall's retention setting applies only
+to Recall. Tunnel inspectors may also capture webhook bodies, so use synthetic
 support details. The low-latency provider supports English only.
 
 Legacy Svix workspaces may require separate signing secrets for dashboard

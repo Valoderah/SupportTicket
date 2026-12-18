@@ -1,4 +1,4 @@
-<!-- Express serves this page at /. A bot's status and speech share one live stream. -->
+<!-- Express serves this page at /. Status, speech and the ticket share one live stream. -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -15,6 +15,9 @@
     .notice { background: #fff5e6; padding: .8rem; border-radius: .5rem; margin-bottom: 1rem; font-weight: 400; }
     #ack { accent-color: #006654; }
     #lines strong { display: block; }
+    #preview { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+    #regenerate { color: #006654; background: white; border-color: currentColor; }
+    #ticket button { margin: 0 .5rem .5rem 0; }
     button { background: #006654; border-color: transparent; color: white; cursor: pointer; }
     button:disabled { opacity: .65; cursor: wait; }
     #result, li { overflow-wrap: anywhere; }
@@ -28,13 +31,13 @@
 <body>
   <main>
     <h1>Support call to ticket</h1>
-    <p>Follow a Zoom, Google Meet or Teams call with a live English transcript.</p>
+    <p>Follow a Zoom, Google Meet or Teams call. When it ends, the app sends the English transcript to OpenAI to draft a support ticket.</p>
     <form method="post">
       <label for="meeting">Meeting link</label>
       <input id="meeting" type="url" required placeholder="https://meet.google.com/abc-defg-hij">
       <label class="notice">
         <input id="ack" type="checkbox" required>
-        <strong>Recording is on.</strong> I have permission to record and transcribe this call.
+        <strong>Recording is on.</strong> I have permission to record, transcribe and process this call with OpenAI.
       </label>
       <button>Send bot</button>
     </form>
@@ -49,6 +52,13 @@
       <p id="line-count">Waiting for the first complete utterance…</p>
       <ol id="lines" aria-live="polite"></ol>
     </section>
+    <section id="ticket" hidden aria-labelledby="ticket-heading">
+      <h2 id="ticket-heading">Support ticket</h2>
+      <p id="ticket-status" role="status"></p>
+      <pre id="preview"></pre>
+      <button id="copy" hidden>Copy as Markdown</button>
+      <button id="regenerate">Regenerate</button>
+    </section>
   </main>
   <script>
     const form = document.querySelector("form");
@@ -62,6 +72,12 @@
     const transcript = document.querySelector("#transcript");
     const lines = document.querySelector("#lines");
     const lineCount = document.querySelector("#line-count");
+    const ticket = document.querySelector("#ticket");
+    const ticketStatus = document.querySelector("#ticket-status");
+    const preview = document.querySelector("#preview");
+    const copy = document.querySelector("#copy");
+    const regenerate = document.querySelector("#regenerate");
+    let activeBot;
     let stream;
 
     // Preserve any new codes verbatim. https://docs.recall.ai/docs/bot-status-change-events
@@ -86,6 +102,9 @@
     function watchBot(botId) {
       // Show only one session and release the old subscription on the server.
       stream?.close();
+      activeBot = botId;
+      ticket.hidden = true;
+      preview.textContent = "";
       timeline.replaceChildren();
       lines.replaceChildren();
       lineCount.textContent = "Waiting for the first complete utterance…";
@@ -93,11 +112,12 @@
       transcript.hidden = false;
       connection.textContent = "Connecting…";
 
-      // Both event types share the same reconnect cursor maintained by EventSource.
+      // All event types share the same reconnect cursor maintained by EventSource.
       stream = new EventSource(`/api/bots/${encodeURIComponent(botId)}/events`);
       stream.onopen = connected;
       stream.addEventListener("status", showStatus);
       stream.addEventListener("transcript", showLine);
+      stream.addEventListener("ticket", showTicket);
       stream.onerror = disconnected;
     }
 
@@ -172,6 +192,55 @@
     }
 
     /**
+     * Display the latest generation state when a ticket event arrives or replays.
+     * @param {MessageEvent} event JSON with progress, a safe error or a Markdown draft.
+     * @returns {void}
+     * @throws SyntaxError if the local server sends malformed JSON.
+     */
+    function showTicket(event) {
+      // Render model output as plain text. Never interpret it as HTML.
+      const update = JSON.parse(event.data);
+      ticket.hidden = false;
+      preview.textContent = update.markdown ?? "";
+      copy.hidden = update.state !== "ready";
+      regenerate.disabled = update.state === "generating";
+      ticketStatus.textContent = regenerate.disabled ? "Drafting ticket…" : update.message ?? "";
+    }
+
+    /**
+     * Copy the displayed draft on a user click.
+     * @returns {Promise<void>} Resolves once the clipboard request finishes.
+     * @throws No expected errors. The preview stays selectable if copying fails.
+     */
+    async function copyTicket() {
+      try {
+        await navigator.clipboard.writeText(preview.textContent);
+        ticketStatus.textContent = "Markdown copied.";
+      } catch {
+        ticketStatus.textContent = "Clipboard unavailable. Select and copy the draft below.";
+      }
+    }
+
+    /**
+     * Ask for a fresh draft when the user clicks Regenerate.
+     * @returns {Promise<void>} Resolves after the local server accepts the request.
+     * @throws No expected errors. Request failures are reported in the panel.
+     */
+    async function retryTicket() {
+      // The event stream delivers the new draft and re-enables the button.
+      const id = activeBot;
+      regenerate.disabled = true;
+      try {
+        const response = await fetch(`/api/bots/${encodeURIComponent(id)}/ticket`, { method: "POST" });
+        if (!response.ok) throw new Error();
+      } catch {
+        if (id !== activeBot) return;
+        ticketStatus.textContent = "Could not request another ticket. Check the local server.";
+        regenerate.disabled = false;
+      }
+    }
+
+    /**
      * Request a bot when the user submits a valid link.
      * @param {SubmitEvent} event Form submission from the button or Enter key.
      * @returns {Promise<void>} Resolves after displaying the result.
@@ -208,6 +277,8 @@
     }
 
     form.addEventListener("submit", sendBot);
+    copy.addEventListener("click", copyTicket);
+    regenerate.addEventListener("click", retryTicket);
   </script>
 </body>
 </html>

@@ -4,13 +4,14 @@
  */
 import type { Request, Response } from "express";
 import { publish } from "../store.js";
+import { queueTicket } from "../outputs/run.js";
 
 /**
  * Process one bot status delivery when Recall posts to the dashboard endpoint.
  * https://docs.recall.ai/docs/bot-status-change-events
  * @param req Verified JSON from the delivery guard.
  * @param res Returns 400 for malformed data, otherwise 200.
- * @returns Nothing. All processing is synchronous and in memory.
+ * @returns Nothing. Ticket generation is queued after acknowledgement.
  * @throws No expected errors. The store ignores unfamiliar bots.
  */
 export function handleStatus(req: Request, res: Response): void {
@@ -28,4 +29,8 @@ export function handleStatus(req: Request, res: Response): void {
   const status = { code: details.code, sub_code: details.sub_code ?? null, time: details.updated_at };
   publish(res.locals.deliveryId, botId, { type: "status", data: status });
   res.sendStatus(200);
+
+  // Wait for shutdown so speech arriving after call_ended can still be included.
+  // https://docs.recall.ai/docs/bot-status-change-events
+  if (status.code === "done") queueTicket(botId);
 }

@@ -10,16 +10,22 @@ export type BotStatus = {
   time: string;
 };
 
-// Keep a single ordered history so one browser cursor covers both kinds of events.
+// One history keeps the browser's reconnect cursor valid across all event types.
 export type TranscriptLine = { speaker: string; text: string; seconds: number };
+type TicketUpdate =
+  | { state: "generating" }
+  | { state: "empty" | "error"; message: string }
+  | { state: "ready"; result: unknown; markdown: string };
 export type SessionEvent =
   | { type: "status"; data: BotStatus }
-  | { type: "transcript"; data: TranscriptLine };
+  | { type: "transcript"; data: TranscriptLine }
+  | { type: "ticket"; data: TicketUpdate };
 
-type Session = {
+export type Session = {
   meetingUrl: string;
   events: SessionEvent[];
   listeners: Set<(event: SessionEvent) => void>;
+  ticketState?: TicketUpdate["state"];
 };
 
 export const sessions = new Map<string, Session>();
@@ -53,8 +59,20 @@ export function publish(deliveryId: string, botId: string, event: SessionEvent):
     return;
   }
 
-  // Log status codes, including new ones, but never log the transcript.
-  session.events.push(event);
+  // Only status codes belong in logs. Speech and generated tickets stay private.
   if (event.type === "status") console.info("Bot status", JSON.stringify(event.data.code));
+  broadcast(session, event);
+}
+
+/**
+ * Append a webhook or ticket event at the same position for all listeners.
+ * @param session The current bot's history and subscribers.
+ * @param event The new update to replay on future connections.
+ * @returns Nothing.
+ * @throws No expected errors. Called on delivery and during ticket generation.
+ */
+export function broadcast(session: Session, event: SessionEvent): void {
+  if (event.type === "ticket") session.ticketState = event.data.state;
+  session.events.push(event);
   for (const notify of session.listeners) notify(event);
 }
