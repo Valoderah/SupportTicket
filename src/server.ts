@@ -6,13 +6,17 @@ import { once } from "node:events";
 import express, { type Request, type Response } from "express";
 import { config } from "./config.js";
 import { createBot, RecallError } from "./recall/client.js";
-import { sessions, startSession, type BotStatus } from "./store.js";
+import { sessions, startSession, type SessionEvent } from "./store.js";
+import { verifyDelivery } from "./webhooks/delivery.js";
 import { handleStatus } from "./webhooks/status.js";
+import { handleTranscript } from "./webhooks/transcript.js";
 
 // Keep signed bytes away from express.json() on the browser-facing app.
 // https://docs.recall.ai/docs/authenticating-requests-from-recallai
 const webhooks = express();
-webhooks.post("/webhooks/recall/status", express.raw({ type: "*/*" }), handleStatus);
+const signed = [express.raw({ type: "*/*" }), verifyDelivery];
+webhooks.post("/webhooks/recall/status", signed, handleStatus);
+webhooks.post("/webhooks/recall/transcript", signed, handleTranscript);
 
 const app = express();
 app.use(express.static("public"));
@@ -20,10 +24,10 @@ app.use(express.json({ limit: "8kb" }));
 
 /**
  * Handle one click on Send bot after Express parses the JSON body.
- * @param req The browser request containing a meeting URL.
+ * @param req The browser request containing a meeting URL and recording acknowledgement.
  * @param res Sends the bot ID or a short error to the form.
  * @returns Resolves once the HTTP response is sent.
- * @throws No expected errors. Invalid links return 400 and upstream failures return 502.
+ * @throws No expected errors. Invalid input returns 400 and upstream failures return 502.
  */
 async function sendBot(req: Request, res: Response): Promise<void> {
   // Validate the scheme here and let Recall handle meeting-specific URL formats.
@@ -31,6 +35,13 @@ async function sendBot(req: Request, res: Response): Promise<void> {
   const link = req.body?.meetingUrl;
   if (typeof link !== "string" || !URL.canParse(link) || new URL(link).protocol !== "https:") {
     res.status(400).json({ error: "Enter a complete HTTPS meeting link." });
+    return;
+  }
+
+  // Older tabs still advertise a non-recording bot. Require the new form's
+  // acknowledgement before sending a bot that captures speech.
+  if (req.body.recordingAcknowledged !== true) {
+    res.status(400).json({ error: "Reload the page and confirm recording before sending a bot." });
     return;
   }
 
@@ -49,13 +60,13 @@ async function sendBot(req: Request, res: Response): Promise<void> {
 }
 
 /**
- * Replay a bot's history and stream new statuses when EventSource connects.
+ * Replay a bot's history and stream new statuses and speech when EventSource connects.
  * @param req Includes the bot ID and, on reconnect, the last event ID seen.
  * @param res Long-lived response for one browser tab.
  * @returns Nothing. The connection stays open until the browser disconnects.
  * @throws No expected errors. An unknown session receives a 404.
  */
-function streamStatuses(req: Request<{ id: string }>, res: Response): void {
+function streamEvents(req: Request<{ id: string }>, res: Response): void {
   const session = sessions.get(req.params.id);
   if (!session) {
     res.sendStatus(404);
@@ -71,16 +82,16 @@ function streamStatuses(req: Request<{ id: string }>, res: Response): void {
 
   // Event IDs count the delivered entries so reconnects skip previously seen rows.
   const last = Number(req.get("Last-Event-ID"));
-  let count = Number.isInteger(last) && last > 0 && last <= session.statuses.length ? last : 0;
+  let count = Number.isInteger(last) && last > 0 && last <= session.events.length ? last : 0;
 
   /**
-   * Write one event during replay or when the webhook handler receives a status.
-   * @param status Public timeline fields only. Meeting links stay in memory.
+   * Write one named event during replay or on arrival from either webhook.
+   * @param event Status or transcript line. Meeting links stay in memory.
    * @returns Nothing.
    * @throws No expected errors while the response is open.
    */
-  function send(status: BotStatus): void {
-    res.write(`id: ${++count}\ndata: ${JSON.stringify(status)}\n\n`);
+  function send(event: SessionEvent): void {
+    res.write(`id: ${++count}\nevent: ${event.type}\ndata: ${JSON.stringify(event.data)}\n\n`);
   }
 
   /**
@@ -93,14 +104,14 @@ function streamStatuses(req: Request<{ id: string }>, res: Response): void {
   }
 
   // Replay and subscribe synchronously so no event can slip between them.
-  for (const status of session.statuses.slice(count)) send(status);
+  for (const event of session.events.slice(count)) send(event);
   session.listeners.add(send);
   res.once("close", disconnect);
 }
 
 // Both listeners bind to loopback. Forward only the webhook port to Recall.
 app.post("/api/bots", sendBot);
-app.get("/api/bots/:id/events", streamStatuses);
+app.get("/api/bots/:id/events", streamEvents);
 const server = app.listen(config.port, "127.0.0.1");
 const receiver = webhooks.listen(config.webhookPort, "127.0.0.1");
 await Promise.all([once(server, "listening"), once(receiver, "listening")]);

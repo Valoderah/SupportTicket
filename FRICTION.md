@@ -31,3 +31,13 @@ until the server restarts. The five-minute window is a choice for this demo.
 The [status event table](https://docs.recall.ai/docs/bot-status-change-events)
 uses shorthand such as `data.sub_code`. The JSON schema on the same page places
 the value at `data.data.sub_code` and the bot ID at `data.bot.id`.
+
+## Live speech and storage
+
+The [real-time transcription example](https://docs.recall.ai/docs/bot-real-time-transcription)
+configures live delivery without specifying media retention. The
+[zero data retention guide](https://docs.recall.ai/docs/zero-data-retention)
+explains that omitting retention can leave media stored indefinitely. Set
+`recording_config.retention` to `null` for live processing without media
+storage. Setting the entire `recording_config` to `null` would also disable
+transcription.

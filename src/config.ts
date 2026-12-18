@@ -44,11 +44,20 @@ if (!/^whsec_[A-Za-z0-9+/]{2,}={0,2}$/.test(webhookSecret)) {
   throw new Error("RECALL_WEBHOOK_SECRET must be a whsec_ signing secret from Recall.");
 }
 
+// Reject a dashboard endpoint pasted in place of the base URL. The client appends
+// the transcript route. https://docs.recall.ai/docs/bot-real-time-transcription
+const publicWebhookUrl = required("PUBLIC_WEBHOOK_URL").replace(/\/$/, "");
+if (!URL.canParse(publicWebhookUrl) || !publicWebhookUrl.startsWith("https://") ||
+    new URL(publicWebhookUrl).origin !== publicWebhookUrl) {
+  throw new Error("PUBLIC_WEBHOOK_URL must be the HTTPS tunnel origin without a path.");
+}
+
 // Send API requests to the region that issued the key. https://docs.recall.ai/docs/regions
 export const config = {
   port,
   webhookPort,
   webhookSecret,
+  publicWebhookUrl,
   recallBaseUrl: `https://${region}.recall.ai/api/v1`,
   recallApiKey: required("RECALL_API_KEY"), // https://docs.recall.ai/reference/authentication
 };

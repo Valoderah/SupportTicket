@@ -1,4 +1,4 @@
-<!-- Express serves this page at /. The form creates a bot and opens its live status stream. -->
+<!-- Express serves this page at /. A bot's status and speech share one live stream. -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,12 +6,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Support call to ticket</title>
   <style>
-    body { margin: 12vh auto; padding: 0 1.25rem; max-width: 38rem; font: 1rem/1.5 system-ui; color: #18302c; }
+    body { margin: 5vh auto; padding: 0 1.25rem; max-width: 42rem; font: 1rem/1.5 system-ui; color: #18302c; }
     h1 { line-height: 1.15; margin-bottom: .5rem; }
     form { margin-top: 2rem; }
     label { display: block; font-weight: 600; }
-    input, button { font: inherit; padding: .7rem 1rem; border: 1px solid #81958f; border-radius: .5rem; }
-    input { width: 100%; box-sizing: border-box; margin: .5rem 0 1rem; }
+    #meeting, button { font: inherit; padding: .7rem 1rem; border: 1px solid #81958f; border-radius: .5rem; }
+    #meeting { width: 100%; box-sizing: border-box; margin: .5rem 0 1rem; }
+    .notice { background: #fff5e6; padding: .8rem; border-radius: .5rem; margin-bottom: 1rem; font-weight: 400; }
+    #ack { accent-color: #006654; }
+    #lines strong { display: block; }
     button { background: #006654; border-color: transparent; color: white; cursor: pointer; }
     button:disabled { opacity: .65; cursor: wait; }
     #result, li { overflow-wrap: anywhere; }
@@ -25,10 +28,14 @@
 <body>
   <main>
     <h1>Support call to ticket</h1>
-    <p>Invite a bot to a Zoom, Google Meet or Teams call and follow its progress. Recording is off.</p>
+    <p>Follow a Zoom, Google Meet or Teams call with a live English transcript.</p>
     <form method="post">
       <label for="meeting">Meeting link</label>
       <input id="meeting" type="url" required placeholder="https://meet.google.com/abc-defg-hij">
+      <label class="notice">
+        <input id="ack" type="checkbox" required>
+        <strong>Recording is on.</strong> I have permission to record and transcribe this call.
+      </label>
       <button>Send bot</button>
     </form>
     <p id="result" role="status"></p>
@@ -36,6 +43,11 @@
       <h2 id="heading">Bot status</h2>
       <p role="status" id="connection"></p>
       <ol id="timeline" aria-live="polite"></ol>
+    </section>
+    <section id="transcript" hidden aria-labelledby="transcript-heading">
+      <h2 id="transcript-heading">Live transcript</h2>
+      <p id="line-count">Waiting for the first complete utterance…</p>
+      <ol id="lines" aria-live="polite"></ol>
     </section>
   </main>
   <script>
@@ -46,6 +58,10 @@
     const panel = document.querySelector("#panel");
     const timeline = document.querySelector("#timeline");
     const connection = document.querySelector("#connection");
+    const ack = document.querySelector("#ack");
+    const transcript = document.querySelector("#transcript");
+    const lines = document.querySelector("#lines");
+    const lineCount = document.querySelector("#line-count");
     let stream;
 
     // Preserve any new codes verbatim. https://docs.recall.ai/docs/bot-status-change-events
@@ -71,11 +87,17 @@
       // Show only one session and release the old subscription on the server.
       stream?.close();
       timeline.replaceChildren();
+      lines.replaceChildren();
+      lineCount.textContent = "Waiting for the first complete utterance…";
       panel.hidden = false;
+      transcript.hidden = false;
       connection.textContent = "Connecting…";
+
+      // Both event types share the same reconnect cursor maintained by EventSource.
       stream = new EventSource(`/api/bots/${encodeURIComponent(botId)}/events`);
       stream.onopen = connected;
-      stream.onmessage = showStatus;
+      stream.addEventListener("status", showStatus);
+      stream.addEventListener("transcript", showLine);
       stream.onerror = disconnected;
     }
 
@@ -116,7 +138,37 @@
       const row = document.createElement("li");
       row.append(time, labels.get(status.code) ?? status.code);
       timeline.append(row);
-      connection.textContent = "Live";
+      // Leave the stream open for final lines delivered after the call ends.
+      const finished = status.code === "done" || status.code === "fatal";
+      connection.textContent = finished ? "Session ended" : "Live";
+      if (finished && !lines.childElementCount) lineCount.textContent = "No final lines received.";
+    }
+
+    /**
+     * Render one final utterance during replay or live delivery.
+     * @param {MessageEvent} event JSON with speaker, text and elapsed seconds.
+     * @returns {void}
+     * @throws SyntaxError if the local server sends malformed JSON.
+     */
+    function showLine(event) {
+      // Show elapsed time from the recording, independent of network latency.
+      const line = JSON.parse(event.data);
+      const minutes = Math.floor(line.seconds / 60);
+      const seconds = Math.floor(line.seconds % 60);
+      const time = document.createElement("time");
+      time.dateTime = `PT${line.seconds}S`;
+      time.textContent = `${minutes}:${String(seconds).padStart(2, "0")}`;
+
+      // Treat both names and speech as untrusted text, including during replay.
+      const speaker = document.createElement("strong");
+      speaker.textContent = line.speaker;
+      const content = document.createElement("div");
+      content.append(speaker, line.text);
+      const row = document.createElement("li");
+      row.append(time, content);
+      lines.append(row);
+      const count = lines.childElementCount;
+      lineCount.textContent = count === 1 ? "1 final line" : `${count} final lines`;
     }
 
     /**
@@ -136,7 +188,7 @@
         const response = await fetch("/api/bots", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ meetingUrl: meeting.value }),
+          body: JSON.stringify({ meetingUrl: meeting.value, recordingAcknowledged: ack.checked }),
         });
 
         // Creation can succeed while the bot is still waiting for admission.
@@ -150,6 +202,7 @@
       } catch {
         result.textContent = "No confirmation received. Check the Recall dashboard before retrying.";
       } finally {
+        ack.checked = false;
         button.disabled = false;
       }
     }

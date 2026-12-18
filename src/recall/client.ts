@@ -26,8 +26,22 @@ export async function createBot(meetingUrl: string): Promise<string> {
     body: JSON.stringify({
       meeting_url: meetingUrl,
       bot_name: "Support Ticket Bot",
-      // A join check needs no audio or video. https://docs.recall.ai/docs/recording-control
-      recording_config: null,
+      // Stream finalized English utterances to the app. Dashboard status events
+      // use a separate route. https://docs.recall.ai/docs/bot-real-time-transcription
+      recording_config: {
+        retention: null, // Stream without storing media. https://docs.recall.ai/docs/zero-data-retention
+        transcript: {
+          provider: {
+            recallai_streaming: { mode: "prioritize_low_latency", language_code: "en" },
+          },
+          diarization: { use_separate_streams_when_available: true },
+        },
+        realtime_endpoints: [{
+          type: "webhook",
+          url: `${config.publicWebhookUrl}/webhooks/recall/transcript`,
+          events: ["transcript.data"],
+        }],
+      },
     }),
   });
 
