@@ -70,27 +70,6 @@ skeleton:
 
 See [Extend this](#extend-this) below for the steps.
 
-## Where this goes next: tickets in Slack
-
-The ticket is ready seconds after the call ends, so the natural next step is
-to post it where engineers already are.
-
-- Post each ticket to a channel such as `#support-escalations` as soon as it is
-  generated, so the team sees new issues without anyone forwarding them.
-- Let someone claim it from the message, or assign it to the engineer who owns
-  that part of the product.
-- Thread the follow-up there, so the support agent and the engineer talk in one
-  place and the customer gets one answer.
-
-In this codebase it is a small change. [src/outputs/run.ts](src/outputs/run.ts) already has the
-finished ticket and its Markdown at the moment it is broadcast to the browser.
-Sending the same Markdown to a
-[Slack incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)
-from that spot is one HTTP request. Claiming and assigning need a Slack app
-with interactive buttons, which is a larger piece of work.
-
-The same hook works for Linear, Jira or Zendesk.
-
 ## Before you run it
 
 Recording is on. Use a test call where everyone agrees to recording,
@@ -101,8 +80,8 @@ writes it to app logs.
 ## Quickstart
 
 Use Node.js 20.12 or newer, a Recall workspace and an OpenAI API project.
-The dashboard links below
-are for US West. If you use another region, use its dashboard and credentials.
+The dashboard links below are for US West. If you use another region,
+use its dashboard and credentials.
 
 1. Run `npm ci` from the repository root. If you don't have a local `.env`,
    copy [the example](.env.example) to `.env`. Set `OPENAI_API_KEY` to your
@@ -161,6 +140,17 @@ flowchart LR
   Generator --> Store
 ```
 
+### Why a tunnel?
+
+Recall sends status and transcript events to your server as webhooks. In local
+development your server runs on your own machine, which Recall cannot reach
+from the internet. A tunnel gives it a temporary public HTTPS address and
+forwards requests to your local webhook port.
+
+This sample was built and tested with [ngrok](https://ngrok.com/). Any tunnel
+that passes the request body and headers through unchanged will work. In
+production you would use your server's own public URL.
+
 ### Why two ports?
 
 One Node process runs two Express listeners. The browser uses `PORT` (3000)
@@ -205,6 +195,27 @@ if your new output uses different fields.
 | Wrong region | Compare `RECALL_REGION` to the workspace region that issued the API key. Use its dashboard URL. |
 | Ticket generation failed | Check OpenAI project access, available credits and the configured model, then click **Regenerate**. |
 
+## Where this goes next: tickets in Slack
+
+The ticket is ready seconds after the call ends, so the natural next step is
+to post it where engineers already are.
+
+- Post each ticket to a channel such as `#support-escalations` as soon as it is
+  generated, so the team sees new issues without anyone forwarding them.
+- Let someone claim it from the message, or assign it to the engineer who owns
+  that part of the product.
+- Thread the follow-up there, so the support agent and the engineer talk in one
+  place and the customer gets one answer.
+
+In this codebase it is a small change. [src/outputs/run.ts](src/outputs/run.ts)
+already has the finished ticket and its Markdown at the moment it is broadcast
+to the browser. Sending the same Markdown to a
+[Slack incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)
+from that spot is one HTTP request. Claiming and assigning need a Slack app
+with interactive buttons, which is a larger piece of work.
+
+The same hook works for Linear, Jira or Zendesk.
+
 ## Known limits
 
 The sample requests [zero media retention](https://docs.recall.ai/docs/zero-data-retention)
@@ -231,7 +242,7 @@ speaker roles and partial transcript rendering.
 
 ## How this was built
 
-Valentine directed the project using a written spec and tested it with live
-calls. Codex implemented each step, and Claude reviewed the changes against
-the spec before the next step. The [code walkthrough](WALKTHROUGH.md)
+I directed the project from a written spec and tested it on live calls.
+Codex implemented each step, and Claude reviewed the changes against the
+spec before the next one. The [code walkthrough](WALKTHROUGH.md)
 explains the implementation from bot creation through ticket generation.

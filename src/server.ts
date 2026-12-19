@@ -39,8 +39,8 @@ async function sendBot(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  // Older tabs still advertise a non-recording bot. Require the new form's
-  // acknowledgement before sending a bot that captures speech.
+  // Require an explicit recording acknowledgement before sending a bot
+  // that captures speech.
   if (req.body.recordingAcknowledged !== true) {
     res.status(400).json({ error: "Reload the page and confirm recording before sending a bot." });
     return;
