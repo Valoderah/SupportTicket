@@ -7,15 +7,15 @@ See the [integration notes](docs/integration-notes.md) for setup details.
 ## Before the click
 
 [Configuration](src/config.ts#L30) (lines 30–65) checks the two ports, the
-signing secret and the HTTPS tunnel origin. [Server setup](src/server.ts#L14)
-(lines 14–24 and 129–137) assigns the browser and webhook routes to different
+signing secret and the HTTPS tunnel origin. [Server setup](src/server.ts#L15)
+(lines 15–24 and 129–137) assigns the browser and webhook routes to different
 listeners. Forwarding only port 3001 lets Recall deliver events while the
 unauthenticated bot controls stay on port 3000. It also keeps the JSON parser
 away from the bytes Recall signed.
 
 ## Creating the session
 
-1. [The form](public/index.html#L355) (lines 355–383) posts the link and
+1. [The form](public/index.html#L356) (lines 356–384) posts the link and
    recording acknowledgement to the local API. It disables the button during
    the request and clears the checkbox for the next call.
 2. [The create route](src/server.ts#L33) (lines 33–61) checks both inputs and
@@ -65,14 +65,14 @@ away from the bytes Recall signed.
 2. [generate](src/outputs/run.ts#L38) (lines 38–59) extracts final utterances,
    sorts them by offset and skips OpenAI if no speech was captured.
 3. [OutputGenerator](src/outputs/types.ts#L7) defines the extension contract.
-   [createGenerator](src/outputs/ticket.ts#L103) (lines 103–129) sends the
+   [createGenerator](src/outputs/ticket.ts#L110) (lines 110–136) sends the
    transcript as untrusted input to OpenAI's structured-output endpoint.
-   [parseTicket](src/outputs/ticket.ts#L45) and [renderMarkdown](src/outputs/ticket.ts#L76)
-   (lines 45–68 and 76–94) validate the response and format the draft.
-4. The store broadcasts progress and result events. [showTicket](public/index.html#L285)
-   (lines 285–295) renders the validated fields through [renderTicket](public/index.html#L249)
-   (lines 249–277). Empty sections are omitted and all content uses text nodes.
-5. [Copy and download](public/index.html#L302) (lines 302–328) use the original
-   Markdown string. [Regenerate](public/index.html#L335) (lines 335–347)
+   [parseTicket](src/outputs/ticket.ts#L50) and [renderMarkdown](src/outputs/ticket.ts#L81)
+   (lines 50–73 and 81–101) validate the response and format the draft.
+4. The store broadcasts progress and result events. [showTicket](public/index.html#L286)
+   (lines 286–296) renders the validated fields through [renderTicket](public/index.html#L249)
+   (lines 249–278). Empty sections are omitted and all content uses text nodes.
+5. [Copy and download](public/index.html#L303) (lines 303–329) use the original
+   Markdown string. [Regenerate](public/index.html#L336) (lines 336–348)
    posts to the [local route](src/server.ts#L120) (lines 120–127), which queues
    another attempt and sends its result through the same stream.

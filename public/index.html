@@ -253,6 +253,7 @@
       const fields = [
         ["Summary", draft.summary], ["Steps to reproduce", draft.stepsToReproduce],
         ["Expected", draft.expected], ["Actual", draft.actual],
+        ["Already tried", draft.alreadyTried ?? []],
         ["Error codes mentioned", draft.errorCodes], ["Customer impact", draft.customerImpact],
         ["Next actions", draft.nextActions],
       ];

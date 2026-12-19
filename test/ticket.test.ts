@@ -13,6 +13,7 @@ const ticket = {
   stepsToReproduce: ["Open Reports", "Choose Export"],
   expected: "Download a CSV",
   actual: "Export fails",
+  alreadyTried: ["Restarted twice"],
   errorCodes: ["E412"],
   customerImpact: "Payroll blocked",
   nextActions: ["Check export logs"],
@@ -24,7 +25,7 @@ const ticket = {
  * @throws AssertionError if the validator alters or invents details.
  */
 test("accepts complete tickets with empty fields", () => {
-  const sparse = { ...ticket, actual: "", nextActions: [] };
+  const sparse = { ...ticket, actual: "", alreadyTried: [], nextActions: [] };
   assert.deepEqual(parseTicket(JSON.stringify(sparse)), sparse);
 });
 
@@ -38,6 +39,8 @@ test("rejects bad JSON, missing fields, wrong types and extra fields", () => {
     "{", JSON.stringify({ ...ticket, title: undefined }),
     JSON.stringify({ ...ticket, summary: 42 }),
     JSON.stringify({ ...ticket, errorCodes: [412] }),
+    JSON.stringify({ ...ticket, alreadyTried: undefined }),
+    JSON.stringify({ ...ticket, alreadyTried: "Restarted" }),
     JSON.stringify({ ...ticket, extra: "unrequested" }),
   ]) {
     assert.throws(parseTicket.bind(null, data), InvalidTicket);
@@ -54,6 +57,7 @@ test("renders Markdown with numbered steps and action bullets", () => {
     "# CSV export fails", "## Summary", "Reports cannot export payroll.",
     "## Steps to reproduce", "1. Open Reports\n2. Choose Export",
     "## Expected", "Download a CSV", "## Actual", "Export fails",
+    "## Already tried", "- Restarted twice",
     "## Error codes mentioned", "E412", "## Customer impact", "Payroll blocked",
     "## Next actions", "- Check export logs",
   ].join("\n\n"));

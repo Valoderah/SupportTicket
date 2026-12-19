@@ -21,7 +21,7 @@ structured output.
    still going.
 4. When the call ends, the app sends the transcript to OpenAI and gets back a
    ticket with a summary, steps to reproduce, expected and actual behavior,
-   error codes mentioned, customer impact and next actions.
+   actions already tried, error codes mentioned, customer impact and next actions.
 5. You copy the ticket as Markdown or download it as a file.
 
 ## Why it matters
@@ -213,6 +213,8 @@ browser. Ticket generation sends the final lines, including speaker names, to
 OpenAI with response storage disabled. Recall's retention setting applies only
 to Recall. Tunnel inspectors may also capture webhook bodies, so use synthetic
 support details. The low-latency provider supports English only.
+The ticket can repeat speech-to-text mistakes, such as “timestamp 2 old”
+for “timestamp too old”. Review it against the original conversation.
 
 Legacy Svix workspaces may require separate signing secrets for dashboard
 events and real-time webhooks. This sample recognizes both header formats
