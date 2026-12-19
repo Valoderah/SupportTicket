@@ -239,10 +239,3 @@ cover webhook retries.
 
 Next I would add a ticket-system integration, persistent sessions, explicit
 speaker roles and partial transcript rendering.
-
-## How this was built
-
-I directed the project from a written spec and tested it on live calls.
-Codex implemented each step, and Claude reviewed the changes against the
-spec before the next one. The [code walkthrough](WALKTHROUGH.md)
-explains the implementation from bot creation through ticket generation.
