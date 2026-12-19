@@ -15,7 +15,13 @@
     .notice { background: #fff5e6; padding: .8rem; border-radius: .5rem; margin-bottom: 1rem; font-weight: 400; }
     #ack { accent-color: #006654; }
     #lines strong { display: block; }
-    #preview { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+    #preview { overflow-wrap: anywhere; }
+    #preview h3 { font-size: 1.3rem; margin: .8rem 0; }
+    #preview h4 { font-size: 1rem; margin: 1rem 0 .3rem; }
+    #preview p { white-space: pre-wrap; margin: .3rem 0; }
+    #preview ol, #preview ul { padding-left: 1.5rem; }
+    #preview ol { list-style: decimal; }
+    #preview li { display: list-item; border: 0; padding: .15rem 0; }
     #regenerate { color: #006654; background: white; border-color: currentColor; }
     #ticket button { margin: 0 .5rem .5rem 0; }
     button { background: #006654; border-color: transparent; color: white; cursor: pointer; }
@@ -58,8 +64,9 @@
     <section id="ticket" hidden aria-labelledby="ticket-heading">
       <h2 id="ticket-heading">Support ticket</h2>
       <p id="ticket-status" role="status"></p>
-      <pre id="preview"></pre>
+      <div id="preview"></div>
       <button id="copy" hidden>Copy as Markdown</button>
+      <button id="download" hidden>Download .md</button>
       <button id="regenerate">Regenerate</button>
     </section>
   </main>
@@ -79,7 +86,9 @@
     const ticketStatus = document.querySelector("#ticket-status");
     const preview = document.querySelector("#preview");
     const copy = document.querySelector("#copy");
+    const download = document.querySelector("#download");
     const regenerate = document.querySelector("#regenerate");
+    let currentTicket;
     let activeBot;
     let stream;
 
@@ -107,7 +116,9 @@
       stream?.close();
       activeBot = botId;
       ticket.hidden = true;
-      preview.textContent = "";
+      currentTicket = undefined;
+      preview.replaceChildren();
+      copy.hidden = download.hidden = true;
       timeline.replaceChildren();
       lines.replaceChildren();
       lineCount.textContent = "Waiting for the first complete utterance…";
@@ -231,17 +242,54 @@
     }
 
     /**
+     * Build the readable preview from the validated ticket using text nodes.
+     * @param {object} draft Validated ticket fields.
+     * @returns {void}
+     */
+    function renderTicket(draft) {
+      const title = document.createElement("h3");
+      title.textContent = draft.title || "Support ticket";
+      preview.append(title);
+      const fields = [
+        ["Summary", draft.summary], ["Steps to reproduce", draft.stepsToReproduce],
+        ["Expected", draft.expected], ["Actual", draft.actual],
+        ["Error codes mentioned", draft.errorCodes], ["Customer impact", draft.customerImpact],
+        ["Next actions", draft.nextActions],
+      ];
+      // Omit empty fields and keep model-generated text inert.
+      for (const [label, value] of fields) {
+        const items = Array.isArray(value) ? value.filter(item => item.trim()) : null;
+        if (items ? !items.length : !value.trim()) continue;
+        const heading = document.createElement("h4");
+        heading.textContent = label;
+        const body = document.createElement(items ? (label === "Steps to reproduce" ? "ol" : "ul") : "p");
+        if (items) {
+          for (const item of items) {
+            const li = document.createElement("li");
+            li.textContent = item;
+            body.append(li);
+          }
+        } else {
+          body.textContent = value;
+        }
+        preview.append(heading, body);
+      }
+    }
+
+    /**
      * Display the latest generation state when a ticket event arrives or replays.
      * @param {MessageEvent} event JSON with progress, a safe error or a Markdown draft.
      * @returns {void}
      * @throws SyntaxError if the local server sends malformed JSON.
      */
     function showTicket(event) {
-      // Render model output as plain text. Never interpret it as HTML.
+      // Keep Markdown separate from the semantic preview for copy and download.
       const update = JSON.parse(event.data);
       ticket.hidden = false;
-      preview.textContent = update.markdown ?? "";
-      copy.hidden = update.state !== "ready";
+      preview.replaceChildren();
+      currentTicket = update.state === "ready" ? update : undefined;
+      if (currentTicket) renderTicket(currentTicket.result);
+      copy.hidden = download.hidden = !currentTicket;
       regenerate.disabled = update.state === "generating";
       ticketStatus.textContent = regenerate.disabled ? "Drafting ticket…" : update.message ?? "";
     }
@@ -253,11 +301,30 @@
      */
     async function copyTicket() {
       try {
-        await navigator.clipboard.writeText(preview.textContent);
+        await navigator.clipboard.writeText(currentTicket.markdown);
         ticketStatus.textContent = "Markdown copied.";
       } catch {
-        ticketStatus.textContent = "Clipboard unavailable. Select and copy the draft below.";
+        ticketStatus.textContent = "Clipboard unavailable. Use Download .md instead.";
       }
+    }
+
+    /**
+     * Download the current Markdown draft when the user clicks Download .md.
+     * @returns {void}
+     */
+    function downloadTicket() {
+      if (!currentTicket) return;
+      const slug = currentTicket.result.title.toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100).replace(/-+$/, "");
+      const blob = new Blob([currentTicket.markdown], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = (slug || "support-ticket") + ".md";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     /**
@@ -317,6 +384,7 @@
 
     form.addEventListener("submit", sendBot);
     copy.addEventListener("click", copyTicket);
+    download.addEventListener("click", downloadTicket);
     regenerate.addEventListener("click", retryTicket);
   </script>
 </body>
