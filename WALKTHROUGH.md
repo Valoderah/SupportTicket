@@ -2,6 +2,7 @@
 
 Follow one meeting through the two Express listeners. Both run inside the
 same Node process, so they can read the same session without another API call.
+See the [integration notes](docs/integration-notes.md) for setup details.
 
 ## Before the click
 

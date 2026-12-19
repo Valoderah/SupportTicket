@@ -1,22 +1,102 @@
 # Support call to ticket
 
-Support Call to Ticket is a forkable example for developers at Recall.ai
-customers building support and customer success tools. Invite a meeting bot,
-watch the live English transcript, and review, copy or download a draft
-engineering ticket when the call ends. **Recording is on.**
-Use a test call where everyone agrees to recording, transcription and sending
-the final transcript to OpenAI.
+A sample app for teams building on Recall.ai. It sends a bot to a support
+call, shows the bot's status and the conversation as they happen, and writes
+an engineer-ready ticket when the call ends.
 
-## Why this use case?
-
-Support engineers often hear the exact reproduction steps, error codes and
-customer impact on a call. Those details get lost when notes are transferred
-to an issue tracker. This example turns the call into a structured draft
-for a human to review before handing it to engineering.
+Fork it as a starting point for any product that turns a meeting into
+structured output.
 
 ![Finished fictional support call and ticket](docs/finished-run.png)
 
 *Screenshot of the app using simulated events and fictional support data.*
+
+## What it does
+
+1. You paste a Zoom, Google Meet or Teams link, and a Recall bot joins the call.
+2. The page follows the bot through each stage: joining, waiting room,
+   recording, call ended, done. If the bot fails or leaves early, you see the
+   reason in plain English and what to try next for common sub-codes.
+3. Each finished sentence appears with the speaker's name while the call is
+   still going.
+4. When the call ends, the app sends the transcript to OpenAI and gets back a
+   ticket with a summary, steps to reproduce, expected and actual behavior,
+   error codes mentioned, customer impact and next actions.
+5. You copy the ticket as Markdown or download it as a file.
+
+## Why it matters
+
+On a support call, the agent is helping the customer and taking notes at the
+same time, and details slip. The ticket that reaches engineering is often
+thin. An engineer then goes back to the customer to ask questions the customer
+already answered on the call.
+
+Everything the ticket needs was said out loud. This sample captures it at the
+source, so the agent can stay with the customer and the engineer gets the
+steps, the error code and the impact the first time.
+
+## Who it is for
+
+- Developers at support, help desk and customer success companies who want
+  call-to-ticket inside their own product.
+- Any Recall customer who wants one working example of the whole loop: create
+  a bot, verify webhooks, follow its status, stream a transcript and produce
+  an output.
+
+## What it shows about the Recall API
+
+| You want to | Look at |
+| --- | --- |
+| Create a bot with live transcription | [src/recall/client.ts](src/recall/client.ts) |
+| Verify that a webhook came from Recall | [src/recall/verify.ts](src/recall/verify.ts) |
+| Follow bot status from the dashboard webhook | [src/webhooks/status.ts](src/webhooks/status.ts) |
+| Receive transcript lines from the real-time endpoint | [src/webhooks/transcript.ts](src/webhooks/transcript.ts) |
+| Explain a failed bot using sub codes | [src/recall/subCodes.ts](src/recall/subCodes.ts) |
+| Turn the transcript into your own output | [src/outputs/ticket.ts](src/outputs/ticket.ts) |
+
+Status events and transcript events reach your app by two different routes.
+That surprises most people the first time, so the sample keeps them in
+separate files and the [walkthrough](WALKTHROUGH.md) traces both. See also
+the [integration notes](docs/integration-notes.md).
+
+## Make it yours
+
+The ticket is one file. Replace it to build something else on the same
+skeleton:
+
+- a sales call that becomes a CRM note
+- an interview that becomes a scorecard
+- a standup that becomes a list of action items
+
+See [Extend this](#extend-this) below for the steps.
+
+## Where this goes next: tickets in Slack
+
+The ticket is ready seconds after the call ends, so the natural next step is
+to post it where engineers already are.
+
+- Post each ticket to a channel such as `#support-escalations` as soon as it is
+  generated, so the team sees new issues without anyone forwarding them.
+- Let someone claim it from the message, or assign it to the engineer who owns
+  that part of the product.
+- Thread the follow-up there, so the support agent and the engineer talk in one
+  place and the customer gets one answer.
+
+In this codebase it is a small change. [src/outputs/run.ts](src/outputs/run.ts) already has the
+finished ticket and its Markdown at the moment it is broadcast to the browser.
+Sending the same Markdown to a
+[Slack incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)
+from that spot is one HTTP request. Claiming and assigning need a Slack app
+with interactive buttons, which is a larger piece of work.
+
+The same hook works for Linear, Jira or Zendesk.
+
+## Before you run it
+
+Recording is on. Use a test call where everyone agrees to recording,
+transcription and sending the final transcript to OpenAI. The sample asks
+Recall not to retain the media, keeps the transcript in memory only and never
+writes it to app logs.
 
 ## Quickstart
 
