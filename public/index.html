@@ -26,6 +26,9 @@
     ol { list-style: none; padding: 0; margin: 0; }
     li { display: flex; gap: 1rem; border-top: 1px solid #dfebe7; padding: .6rem 0; }
     time { flex: none; font-variant-numeric: tabular-nums; color: #536961; }
+    #timeline code { display: block; color: #536961; margin: .2rem 0; }
+    #timeline p { margin: .3rem 0; }
+    #timeline a { color: #006654; }
   </style>
 </head>
 <body>
@@ -142,6 +145,39 @@
     }
 
     /**
+     * Explain a sub-code when adding a status row to the live or replayed timeline.
+     * https://docs.recall.ai/docs/sub-codes
+     * @param {HTMLElement} content The row's label and explanation container.
+     * @param {object} status Raw sub-code and optional guidance from the server.
+     * @returns {void}
+     * @throws No expected errors. Unfamiliar codes link to Recall's reference.
+     */
+    function showSubCode(content, status) {
+      // Always show the code as text so it can be copied into a support request.
+      const code = document.createElement("code");
+      code.textContent = status.sub_code;
+      content.append(code);
+
+      // Use a fixed documentation URL rather than constructing a link from input.
+      if (!status.hint) {
+        const link = document.createElement("a");
+        link.href = "https://docs.recall.ai/docs/sub-codes";
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Look up this code in Recall’s docs";
+        content.append(link);
+        return;
+      }
+
+      // Distinguish what happened from the action the user can take.
+      const reason = document.createElement("p");
+      reason.textContent = status.hint.reason;
+      const next = document.createElement("p");
+      next.textContent = status.hint.nextStep;
+      content.append(reason, next);
+    }
+
+    /**
      * Add a row when the server replays a status or receives a new one.
      * @param {MessageEvent} event Server-provided JSON with a code and timestamp.
      * @returns {void}
@@ -156,7 +192,10 @@
 
       // Append text nodes so unfamiliar status names can never become HTML.
       const row = document.createElement("li");
-      row.append(time, labels.get(status.code) ?? status.code);
+      const content = document.createElement("div");
+      content.textContent = labels.get(status.code) ?? status.code;
+      if (status.sub_code) showSubCode(content, status);
+      row.append(time, content);
       timeline.append(row);
       // Leave the stream open for final lines delivered after the call ends.
       const finished = status.code === "done" || status.code === "fatal";

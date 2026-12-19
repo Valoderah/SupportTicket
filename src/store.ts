@@ -3,10 +3,13 @@
  * stream reads them. A restart clears the sessions and delivery IDs together.
  */
 
+import type { StatusHint } from "./recall/subCodes.js";
+
 // Keep the fields the timeline needs. https://docs.recall.ai/docs/bot-status-change-events
 export type BotStatus = {
   code: string;
   sub_code: string | null;
+  hint: StatusHint | null;
   time: string;
 };
 

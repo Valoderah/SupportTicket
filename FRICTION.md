@@ -41,3 +41,15 @@ explains that omitting retention can leave media stored indefinitely. Set
 `recording_config.retention` to `null` for live processing without media
 storage. Setting the entire `recording_config` to `null` would also disable
 transcription.
+
+## Explaining why a bot left
+
+Recall’s [sub-code reference](https://docs.recall.ai/docs/sub-codes) explains
+call endings but has no recommended-action column for them. For example,
+`timeout_exceeded_everyone_left` can describe a normal end to a meeting. The
+sample suggests reviewing the transcript once processing finishes.
+
+The fatal table also leaves the action blank for `meeting_link_invalid`,
+`meeting_password_incorrect` and `meeting_not_started`. The invite and
+start-time checks in the timeline are suggestions from this sample. For an
+unrecognized code the page shows the exact value and links to the reference.

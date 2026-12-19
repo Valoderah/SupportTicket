@@ -3,6 +3,7 @@
  * and publish them to the session shared with the transcript handler.
  */
 import type { Request, Response } from "express";
+import { explainSubCode } from "../recall/subCodes.js";
 import { publish } from "../store.js";
 import { queueTicket } from "../outputs/run.js";
 
@@ -25,8 +26,14 @@ export function handleStatus(req: Request, res: Response): void {
     return;
   }
 
-  // Keep only the status fields needed for the timeline and later troubleshooting.
-  const status = { code: details.code, sub_code: details.sub_code ?? null, time: details.updated_at };
+  // Preserve new codes even when the sample has no guidance for them yet.
+  const subCode = details.sub_code ?? null;
+  const status = {
+    code: details.code,
+    sub_code: subCode,
+    hint: explainSubCode(subCode),
+    time: details.updated_at,
+  };
   publish(res.locals.deliveryId, botId, { type: "status", data: status });
   res.sendStatus(200);
 
